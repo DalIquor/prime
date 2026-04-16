@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Prime Factor Explorer</title>
+
+  <style>
+body {
+  font-family: Arial, sans-serif;
+  padding: 20px;
+  max-width: 800px;
+  margin: auto;
+  background: #1e1e1e;
+  color: #e6e6e6;
+}
+
+h1 {
+  text-align: center;
+  margin-bottom: 30px;
+  font-size: 2rem;
+  color: #f0f0f0;
+}
+
+.section {
+  background: rgba(255,255,255,0.03);
+  padding: 20px;
+  margin: 20px 0;
+  border-radius: 8px;
+  border: 1px solid rgba(255,255,255,0.08);
+}
+
+.section h2 {
+  margin-top: 0;
+  font-size: 1.3rem;
+  border-bottom: 1px solid rgba(255,255,255,0.1);
+  padding-bottom: 6px;
+  color: #f0f0f0;
+}
+
+#input-section {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}
+
+#input-section input {
+  flex: 1;
+  padding: 10px;
+  font-size: 1.1rem;
+  border-radius: 6px;
+  border: 1px solid #444;
+  background: #2a2a2a;
+  color: #e6e6e6;
+}
+
+#input-section button {
+  padding: 10px 16px;
+  font-size: 1.1rem;
+  border-radius: 6px;
+  border: 1px solid #555;
+  background: #333;
+  color: #eee;
+  cursor: pointer;
+}
+
+#input-section button:hover {
+  background: #444;
+}
+
+#factor-tree {
+  background: #333;
+  border: 1px solid #555;
+  padding: 15px;
+  border-radius: 6px;
+  font-family: "Courier New", monospace;
+  white-space: pre;
+  overflow-x: auto;
+  color: #e6e6e6;
+}
+
+#power-info {
+  white-space: pre-line;
+  font-family: monospace;
+  font-size: 1.1rem;
+}
+
+#prime-factors,
+#prime-power,
+#divisor-count,
+#divisor-sum {
+  font-size: 1.1rem;
+}
+  </style>
+</head>
+<body>
+
+  <h1>Prime Factor Explorer</h1>
+
+  <!-- Input Section -->
+  <div class="section" id="input-section">
+    <input id="numberInput" type="text" placeholder="Enter an integer ≥ 2">
+    <button onclick="runFactorization()">Factorize</button>
+  </div>
+
+  <!-- Output Container -->
+  <div id="output">
+
+    <!-- Prime Factorization -->
+    <div class="section" id="prime-factors-section">
+      <h2>Prime Factors</h2>
+      <div id="prime-factors"></div>
+    </div>
+
+    <div class="section" id="prime-power-section">
+      <h2>Prime-Power Form</h2>
+      <div id="prime-power"></div>
+    </div>
+
+    <!-- Factor Tree -->
+    <div class="section" id="factor-tree-section">
+      <h2>Factor Tree</h2>
+      <pre id="factor-tree"></pre>
+    </div>
+
+    <!-- Divisor Information -->
+    <div class="section" id="divisor-info-section">
+      <h2>Divisor Information</h2>
+      <div id="divisor-count"></div>
+      <div id="divisor-sum"></div>
+    </div>
+
+    <!-- Power Detection -->
+    <div class="section" id="power-info-section">
+      <h2>Power Properties</h2>
+      <div id="power-info"></div>
+    </div>
+
+  </div>
+<script>
+// ------------------------------
+// 1. Input normalization
+// ------------------------------
+function normalizeInput(input) {
+  if (typeof input !== "string" && typeof input !== "number") {
+    throw new Error("Input must be a string or number.");
+  }
+
+  const cleaned = String(input)
+    .replace(/[\s,]/g, "")
+    .trim();
+
+  const n = parseInt(cleaned, 10);
+
+  if (!Number.isFinite(n) || n < 2) {
+    throw new Error("Please enter an integer ≥ 2.");
+  }
+
+  return n;
+}
+
+// ------------------------------
+// 2. Prime factorization + tree
+// ------------------------------
+function factorize(n) {
+  let remaining = n;
+  const factors = [];
+
+  // Recursive tree builder
+  function buildNode(value) {
+    // If prime → leaf node
+    if (isPrime(value)) {
+      return { value, left: null, right: null };
+    }
+
+    // Find smallest divisor
+    let d = 2;
+    while (d * d <= value && value % d !== 0) {
+      d = (d === 2 ? 3 : d + 2); // test 2, then odd numbers
+    }
+
+    // If no divisor found → prime
+    if (value % d !== 0) {
+      return { value, left: null, right: null };
+    }
+
+    const leftVal = d;
+    const rightVal = value / d;
+
+    // Record factor
+    factors.push(leftVal);
+
+    // Recursively build children
+    const leftNode = buildNode(leftVal);
+    const rightNode = buildNode(rightVal);
+
+    return {
+      value,
+      left: leftNode,
+      right: rightNode
+    };
+  }
+
+  // Helper primality test (simple, sufficient)
+  function isPrime(x) {
+    if (x < 2) return false;
+    if (x === 2) return true;
+    if (x % 2 === 0) return false;
+    for (let i = 3; i * i <= x; i += 2) {
+      if (x % i === 0) return false;
+    }
+    return true;
+  }
+
+  // Build full tree
+  const tree = buildNode(n);
+
+  // Collect all factors from the tree (including last prime)
+  function collectFactors(node) {
+    if (!node.left && !node.right) {
+      factors.push(node.value);
+      return;
+    }
+    if (node.left) collectFactors(node.left);
+    if (node.right) collectFactors(node.right);
+  }
+
+  factors.length = 0; // reset
+  collectFactors(tree);
+
+  return { factors, tree };
+}
+
+// ------------------------------
+// 3. Prime-power extraction
+// ------------------------------
+function computePrimePowers(factors) {
+  const sorted = [...factors].sort((a, b) => a - b);
+  const primePowers = [];
+
+  for (const p of sorted) {
+    const last = primePowers[primePowers.length - 1];
+    if (last && last.prime === p) {
+      last.exponent++;
+    } else {
+      primePowers.push({ prime: p, exponent: 1 });
+    }
+  }
+
+  return primePowers;
+}
+
+// ------------------------------
+// 4. Divisor count τ(n)
+// ------------------------------
+function computeDivisorCount(primePowers) {
+  return primePowers.reduce((acc, pp) => acc * (pp.exponent + 1), 1);
+}
+
+// ------------------------------
+// 5. Sum of divisors σ(n)
+// ------------------------------
+function computeDivisorSum(primePowers) {
+  return primePowers.reduce((acc, pp) => {
+    const p = pp.prime;
+    const a = pp.exponent;
+    const term = (Math.pow(p, a + 1) - 1) / (p - 1);
+    return acc * term;
+  }, 1);
+}
+
+// ------------------------------
+// 6. Square / cube / perfect power detection
+// ------------------------------
+function detectPowers(primePowers) {
+  const exps = primePowers.map(pp => pp.exponent);
+
+  const isSquare = exps.every(e => e % 2 === 0);
+  const isCube = exps.every(e => e % 3 === 0);
+
+  // gcd of all exponents
+  function gcd(a, b) {
+    while (b !== 0) {
+      const t = b;
+      b = a % b;
+      a = t;
+    }
+    return a;
+  }
+
+  let g = exps[0];
+  for (let i = 1; i < exps.length; i++) {
+    g = gcd(g, exps[i]);
+  }
+
+  const maxPerfectPower = g >= 2 ? g : null;
+
+  return {
+    isSquare,
+    isCube,
+    maxPerfectPower,
+    isPerfectPower: maxPerfectPower !== null
+  };
+}
+
+// ------------------------------
+// 7. Main exported function
+// ------------------------------
+function analyzeNumber(input) {
+  const n = normalizeInput(input);
+
+  const { factors, tree } = factorize(n);
+  const primePowers = computePrimePowers(factors);
+  const divisorCount = computeDivisorCount(primePowers);
+  const divisorSum = computeDivisorSum(primePowers);
+  const powerInfo = detectPowers(primePowers);
+
+  return {
+    input: n,
+    factors,
+    primePowers,
+    tree,
+    divisorCount,
+    divisorSum,
+    ...powerInfo
+  };
+}
+
+function runFactorization() {
+  const input = document.getElementById("numberInput").value;
+
+  try {
+    const result = analyzeNumber(input);
+
+    // Fill prime factors
+    document.getElementById("prime-factors").textContent =
+      result.factors.join(", ");
+
+    // Fill prime-power form
+    const pp = result.primePowers
+      .map(pp => `${pp.prime}^${pp.exponent}`)
+      .join(" × ");
+    document.getElementById("prime-power").textContent =
+      `${result.input} = ${pp}`;
+
+    // Render ASCII factor tree
+    document.getElementById("factor-tree").textContent =
+      renderAsciiTree(result.tree);
+
+    // Divisor info
+    document.getElementById("divisor-count").textContent =
+      `Number of divisors: ${result.divisorCount}`;
+    document.getElementById("divisor-sum").textContent =
+      `Sum of divisors: ${result.divisorSum}`;
+
+    // Power info
+    let powerText = "";
+    powerText += result.isSquare ? "✓ Perfect square\n" : "✗ Not a square\n";
+    powerText += result.isCube ? "✓ Perfect cube\n" : "✗ Not a cube\n";
+
+    if (result.maxPerfectPower) {
+      powerText += `✓ Perfect ${ordinal(result.maxPerfectPower)} power\n`;
+    } else {
+      powerText += "✗ Not a perfect power\n";
+    }
+
+    document.getElementById("power-info").textContent = powerText;
+
+  } catch (err) {
+    document.getElementById("output").innerHTML =
+      `<div class="section" style="color:red;">${err.message}</div>`;
+  }
+}
+
+// ASCII tree renderer
+function renderAsciiTree(node, prefix = "", isLeft = true, isRoot = true) {
+  const branch = isRoot ? "" : (isLeft ? "├── " : "└── ");
+
+  // Leaf node
+  if (!node.left && !node.right) {
+    return prefix + branch + node.value;
+  }
+
+  // Current node
+  let result = prefix + branch + node.value + "\n";
+
+  // Children prefixes
+  const childPrefix = isRoot
+    ? ""
+    : prefix + (isLeft ? "│   " : "    ");
+
+  if (node.left) {
+    result += renderAsciiTree(node.left, childPrefix, true, false) + "\n";
+  }
+  if (node.right) {
+    result += renderAsciiTree(node.right, childPrefix, false, false);
+  }
+
+  return result;
+}
+
+// Ordinal helper
+function ordinal(n) {
+  const s = ["th", "st", "nd", "rd"];
+  const v = n % 100;
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+}
+
+// Enter-to-submit
+document.getElementById("numberInput").addEventListener("keydown", e => {
+  if (e.key === "Enter") runFactorization();
+});
+</script>
+
+</body>
+</html>
